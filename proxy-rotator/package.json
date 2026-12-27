@@ -1,0 +1,12 @@
+{
+  "name": "dinocode-proxy-rotator",
+  "version": "0.1.0-beta",
+  "private": true,
+  "type": "module",
+  "description": "DinoCode proxy rotator: local HTTP/CONNECT proxy that retries *-free model requests on 429 by rotating the WARP exit IP.",
+  "scripts": {
+    "start": "bun run src/index.ts",
+    "dev": "bun run --watch src/index.ts",
+    "test": "bun test"
+  }
+}

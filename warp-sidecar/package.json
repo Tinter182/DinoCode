@@ -1,0 +1,12 @@
+{
+  "name": "dinocode-warp-sidecar",
+  "version": "0.1.0-beta",
+  "private": true,
+  "type": "module",
+  "description": "DinoCode WARP sidecar: manages Cloudflare WARP in proxy mode and exposes an HTTP rotation API on 127.0.0.1.",
+  "scripts": {
+    "start": "bun run src/index.ts",
+    "dev": "bun run --watch src/index.ts",
+    "test": "bun test"
+  }
+}
