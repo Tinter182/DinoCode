@@ -17,11 +17,15 @@ const BASE: RotatorConfig = {
   logDir: null,
   cleanTestPrompt: "пришли одну букву а",
   requestTimeoutMs: 5000,
+  bootstrap: false, // no sidecar in tests
 };
 
 // looksLikeFreeEndpoint matches suffixes of known hosts, so ".test" hosts fail.
-// Use the real host but rely on injected upstream to avoid actual network.
-const CHAT_URL = "https://openrouter.ai/api/v1/chat/completions";
+// The client request goes to the rotator itself (loopback URL); Bun rewrites
+// req.url with the absolute target, so the handler sees openrouter.ai and
+// intercepts it while `upstream` below stays fully mocked (no real network).
+const CHAT_URL = "http://127.0.0.1:{PORT}/api/v1/chat/completions";
+const HOST_HDR = "openrouter.ai";
 
 let running: RotatorServer | null = null;
 afterEach(() => {
@@ -31,6 +35,14 @@ afterEach(() => {
 
 function freeBody(model = "deepseek/deepseek-chat-v3-0324:free"): string {
   return JSON.stringify({ model, messages: [{ role: "user", content: "hello" }] });
+}
+
+async function chatPost(port: number, body: string): Promise<Response> {
+  return fetch(CHAT_URL.replace("{PORT}", String(port)), {
+    method: "POST",
+    headers: { "content-type": "application/json", host: HOST_HDR },
+    body,
+  });
 }
 
 async function postJson(port: number, path: string, body?: unknown): Promise<Response> {
@@ -65,11 +77,7 @@ describe("proxy-rotator e2e", () => {
     });
     const port = (running.server as any).port as number;
 
-    const res = await fetch(CHAT_URL, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: freeBody(),
-    });
+    const res = await chatPost(port, freeBody());
     expect(res.status).toBe(200);
     const j = await res.json();
     expect(j.usage.total_tokens).toBe(77);
@@ -96,16 +104,12 @@ describe("proxy-rotator e2e", () => {
         return { status: 200, text: "a" };
       },
     });
-    const res = await fetch(CHAT_URL, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: freeBody(),
-    });
+    const port = (running.server as any).port as number;
+    const res = await chatPost(port, freeBody());
     // First upstream call is already 200 in this mock, so no rotation happens
     // on the request itself; drive rotation through the control API instead.
     expect(res.status).toBe(200);
 
-    const port = (running.server as any).port as number;
     const out = await (await postJson(port, "/rotate")).json();
     expect(out.rotated).toBe(true);
     expect(probes).toBe(3);
@@ -123,6 +127,8 @@ describe("proxy-rotator e2e", () => {
       rotateOnce: async () => ({ ip: "7.7.7.7" }), // always same
       probeClean: async () => ({ status: 429, text: "rate limit exhausted" }),
     });
+    // Seed the current IP so every rotation returns the identical address.
+    running.rotator.setCurrentIp("7.7.7.7");
     const port = (running.server as any).port as number;
     const out = await (await postJson(port, "/rotate")).json();
     expect(out.rotated).toBe(false);
@@ -142,11 +148,8 @@ describe("proxy-rotator e2e", () => {
         throw new Error("rotate must not be called for paid models");
       },
     });
-    const res = await fetch(CHAT_URL, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ model: "anthropic/claude-3.5-sonnet", messages: [] }),
-    });
+    const port = (running.server as any).port as number;
+    const res = await chatPost(port, JSON.stringify({ model: "anthropic/claude-3.5-sonnet", messages: [] }));
     expect(res.status).toBe(200);
     expect(calls).toBe(1);
     expect(running.metrics.eventsSince(1).filter((e) => e.type.startsWith("rotate"))).toHaveLength(0);
@@ -170,11 +173,8 @@ describe("proxy-rotator e2e", () => {
         throw new Error("must not rotate during live SSE");
       },
     });
-    const res = await fetch(CHAT_URL, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: freeBody(),
-    });
+    const port = (running.server as any).port as number;
+    const res = await chatPost(port, freeBody());
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(text).toInclude("data: partial");

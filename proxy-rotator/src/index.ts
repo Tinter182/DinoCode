@@ -250,10 +250,14 @@ export function startRotator(
   });
 
   logger.info(`proxy-rotator listening on http://127.0.0.1:${server.port}`);
-  (async () => {
-    await rotator.fetchCurrentIp();
-    if (rotator.currentIp) rotator.state = "ready";
-  })();
+  if (cfg.bootstrap !== false) {
+    (async () => {
+      await rotator.fetchCurrentIp();
+      if (rotator.currentIp && rotator.state === "starting") rotator.state = "ready";
+    })().catch(() => {});
+  } else if (rotator.state === "starting") {
+    rotator.state = "ready";
+  }
 
   return { server, rotator, metrics };
 }

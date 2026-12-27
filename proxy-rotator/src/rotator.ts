@@ -103,7 +103,9 @@ export class Rotator {
 
   setCurrentIp(ip: string | null): void {
     if (ip && ip !== this.currentIp) {
-      this.previousIp = this.currentIp;
+      // Don't clobber previousIp when the new IP equals it (e.g. WARP keeps
+      // handing back the same address across consecutive rotations).
+      if (ip !== this.previousIp) this.previousIp = this.currentIp;
       this.currentIp = ip;
     }
   }
@@ -206,7 +208,9 @@ export class Rotator {
         }
         this.emit("rotate_ok", ip);
 
-        if (ip && ip === this.previousIpOr(startIp)) {
+        // WARP returned the very same exit IP -> pointless, count and retry.
+        // previousIp is updated by setCurrentIp, so compare against startIp.
+        if (ip && ip === startIp) {
           sameCount += 1;
           if (sameCount >= this.cfg.maxRotateAttempts) {
             this.state = "error";

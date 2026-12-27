@@ -10,6 +10,7 @@ export interface RotatorConfig {
   logDir: string | null;       // DINOCODE_LOG_DIR — when set, logs are also written to <logDir>/proxy-rotator.log
   cleanTestPrompt: string;     // CLEAN_TEST_PROMPT ("пришли одну букву а")
   requestTimeoutMs: number;    // UPSTREAM_TIMEOUT_MS
+  bootstrap?: boolean;         // false in tests: skip startup fetch of current IP from the sidecar
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): RotatorConfig {
